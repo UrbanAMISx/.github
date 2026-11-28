@@ -1,0 +1,64 @@
+name: Workflow validation
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dotnet:
+    uses: ./.github/workflows/dotnet-build.yml
+    with:
+      project: tests/smoke/App/App.csproj
+      dotnet-version: 10.0.x
+      publish-project: tests/smoke/App/App.csproj
+      run-tests: false
+  node:
+    uses: ./.github/workflows/node-build.yml
+    with:
+      working-directory: tests/smoke/Node
+      node-version: 26.13.0
+      npm-version: 11.20.0
+      artifact-path: tests/smoke/Node/dist
+  framework:
+    uses: ./.github/workflows/framework-build.yml
+    with:
+      solution: tests/smoke/Framework/Framework.csproj
+      artifact-path: tests/smoke/Framework/bin/Release
+  verify:
+    needs: [dotnet, node, framework]
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dotnet-delivery-${{ github.sha }}-${{ github.run_attempt }}
+          path: delivery
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: node-delivery-${{ github.sha }}-${{ github.run_attempt }}
+          path: node-delivery
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: framework-delivery-${{ github.sha }}-${{ github.run_attempt }}
+          path: framework-delivery
+      - name: Verify delivered outputs
+        shell: pwsh
+        run: |
+          if ((dotnet delivery/App.dll) -ne "AMISX_DELIVERY_OK") { throw "Invalid .NET artifact" }
+          if ((Get-Content node-delivery/result.txt -Raw) -ne "AMISX_NODE_OK") { throw "Invalid Node artifact" }
+          if ((& ./framework-delivery/AmisxFrameworkSmoke.exe) -ne "AMISX_FRAMEWORK_OK") { throw "Invalid Framework artifact" }
+  gate:
+    name: workflow-validation
+    if: ${{ always() }}
+    needs: [dotnet, node, framework, verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      RESULTS: ${{ join(needs.*.result, ',') }}
+    steps:
+      - run: test "$RESULTS" = success,success,success,success
