@@ -5,6 +5,10 @@ on:
       solution:
         required: true
         type: string
+      reference-framework:
+        description: Optional legacy reference pack; supported value net461
+        default: ''
+        type: string
       artifact-path:
         default: ''
         type: string
@@ -15,11 +19,23 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 30
     env:
+      REFERENCE_FRAMEWORK: ${{ inputs.reference-framework }}
       SOLUTION: ${{ inputs.solution }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Install requested legacy reference assemblies
+        if: ${{ inputs.reference-framework != '' }}
+        shell: pwsh
+        run: |
+          if ($env:REFERENCE_FRAMEWORK -ne 'net461') { throw 'Unsupported reference pack; review the declared target before adding support' }
+          nuget install Microsoft.NETFramework.ReferenceAssemblies.net461 -Version 1.0.3 -Source https://api.nuget.org/v3/index.json -OutputDirectory "$env:RUNNER_TEMP/refpacks" -NonInteractive
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $source = "$env:RUNNER_TEMP/refpacks/Microsoft.NETFramework.ReferenceAssemblies.net461.1.0.3/build/.NETFramework/v4.6.1"
+          $destination = "${env:ProgramFiles(x86)}/Reference Assemblies/Microsoft/Framework/.NETFramework/v4.6.1"
+          New-Item -ItemType Directory -Force -Path $destination | Out-Null
+          Copy-Item "$source/*" $destination -Recurse -Force
       - name: Restore and build with Visual Studio MSBuild
         shell: pwsh
         run: |

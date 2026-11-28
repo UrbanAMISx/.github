@@ -25,6 +25,7 @@ jobs:
     uses: ./.github/workflows/framework-build.yml
     with:
       solution: tests/smoke/Framework/Framework.csproj
+      reference-framework: net461
       artifact-path: tests/smoke/Framework/bin/Release
   verify:
     needs: [dotnet, node, framework]
