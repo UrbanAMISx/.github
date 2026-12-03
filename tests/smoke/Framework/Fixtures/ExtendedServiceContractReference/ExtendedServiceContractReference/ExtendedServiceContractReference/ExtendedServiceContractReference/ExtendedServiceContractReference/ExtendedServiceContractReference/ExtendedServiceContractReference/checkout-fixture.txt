@@ -1,0 +1,1 @@
+Synthetic checkout fixture exercising Windows long paths.
